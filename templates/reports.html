@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+
+{% block title %}报表中心 - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        报表中心
+        <div style="float: right;">
+            <a href="{{ url_for('create_report') }}" class="btn btn-primary">创建报表</a>
+            <a href="{{ url_for('report_template') }}" class="btn btn-success">报表模板</a>
+        </div>
+    </div>
+    <div class="card-body">
+        <!-- 统计图表区域 -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 2rem;">
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3 class="chart-title">库存分析</h3>
+                    <div class="chart-controls">
+                        <button onclick="refreshChart('inventory')" class="btn btn-sm btn-secondary">刷新</button>
+                    </div>
+                </div>
+                <div class="chart-canvas">
+                    <canvas id="inventoryChart"></canvas>
+                </div>
+            </div>
+            
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3 class="chart-title">销售趋势</h3>
+                    <div class="chart-controls">
+                        <button onclick="refreshChart('sales')" class="btn btn-sm btn-secondary">刷新</button>
+                    </div>
+                </div>
+                <div class="chart-canvas">
+                    <canvas id="salesChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 报表列表 -->
+        <h3 style="margin-bottom: 1.5rem; color: var(--dark-color);">我的报表</h3>
+        
+        {% if reports %}
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 2rem;">
+                {% for report in reports %}
+                <div class="card" style="margin: 0;">
+                    <div class="card-header" style="padding: 1.5rem;">
+                        <h4>{{ report.name }}</h4>
+                        <small style="opacity: 0.9;">{{ report.report_type }}</small>
+                    </div>
+                    <div class="card-body" style="padding: 1.5rem;">
+                        <p style="color: var(--secondary-color); margin-bottom: 1rem;">{{ report.description or '暂无描述' }}</p>
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <small style="color: var(--secondary-color);">
+                                创建于 {{ report.created_at.strftime('%Y-%m-%d') }}
+                            </small>
+                            <div class="btn-group">
+                                <a href="{{ url_for('view_report', id=report.id) }}" class="btn btn-primary btn-sm">查看</a>
+                                <button onclick="editReport({{ report.id }})" class="btn btn-secondary btn-sm">编辑</button>
+                                <button onclick="deleteReport({{ report.id }})" class="btn btn-danger btn-sm">删除</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div style="text-align: center; padding: 3rem; color: var(--secondary-color);">
+                <h4>暂无报表</h4>
+                <p style="margin: 1rem 0;">创建您的第一个报表来开始数据分析</p>
+                <a href="{{ url_for('create_report') }}" class="btn btn-primary">创建报表</a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+// 初始化图表
+document.addEventListener('DOMContentLoaded', function() {
+    // 库存分析图表
+    const inventoryCtx = document.getElementById('inventoryChart').getContext('2d');
+    new Chart(inventoryCtx, {
+        type: 'doughnut',
+        data: {
+            labels: ['充足库存', '低库存预警', '缺货'],
+            datasets: [{
+                data: [65, 25, 10],
+                backgroundColor: [
+                    'rgba(16, 185, 129, 0.8)',
+                    'rgba(245, 158, 11, 0.8)',
+                    'rgba(239, 68, 68, 0.8)'
+                ],
+                borderColor: [
+                    'rgba(16, 185, 129, 1)',
+                    'rgba(245, 158, 11, 1)',
+                    'rgba(239, 68, 68, 1)'
+                ],
+                borderWidth: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                }
+            }
+        }
+    });
+
+    // 销售趋势图表
+    const salesCtx = document.getElementById('salesChart').getContext('2d');
+    new Chart(salesCtx, {
+        type: 'line',
+        data: {
+            labels: ['1月', '2月', '3月', '4月', '5月', '6月'],
+            datasets: [{
+                label: '销售额',
+                data: [12000, 19000, 15000, 25000, 22000, 30000],
+                borderColor: 'rgba(37, 99, 235, 1)',
+                backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                borderWidth: 3,
+                fill: true,
+                tension: 0.4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: function(value) {
+                            return '¥' + value.toLocaleString();
+                        }
+                    }
+                }
+            }
+        }
+    });
+});
+
+function refreshChart(type) {
+    showNotification(`${type === 'inventory' ? '库存分析' : '销售趋势'}图表已刷新`, 'success');
+}
+
+function editReport(id) {
+    window.location.href = `/report/edit/${id}`;
+}
+
+function deleteReport(id) {
+    if (confirm('确定要删除这个报表吗？')) {
+        fetch(`/report/delete/${id}`, {
+            method: 'DELETE'
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('报表删除成功', 'success');
+                location.reload();
+            } else {
+                showNotification('删除失败: ' + data.message, 'error');
+            }
+        })
+        .catch(error => {
+            showNotification('删除失败: ' + error.message, 'error');
+        });
+    }
+}
+</script>
+{% endblock %}

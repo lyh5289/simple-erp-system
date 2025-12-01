@@ -1,0 +1,362 @@
+{% extends "base.html" %}
+
+{% block title %}创建报表 - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="report-builder">
+    <div class="card-header">
+        创建自定义报表
+    </div>
+    <div class="card-body">
+        <form method="POST" action="{{ url_for('save_report') }}">
+            <div class="form-group">
+                <label for="name" class="form-label">报表名称 *</label>
+                <input type="text" id="name" name="name" class="form-control" required>
+            </div>
+            
+            <div class="form-group">
+                <label for="report_type" class="form-label">数据源 *</label>
+                <select id="report_type" name="report_type" class="form-control" required onchange="loadFields()">
+                    <option value="">请选择数据源</option>
+                    <option value="products">商品信息</option>
+                    <option value="inventory">库存信息</option>
+                    <option value="sales">销售订单</option>
+                    <option value="purchases">采购订单</option>
+                </select>
+            </div>
+            
+            <div class="form-group">
+                <label for="description" class="form-label">报表描述</label>
+                <textarea id="description" name="description" class="form-control" rows="3"></textarea>
+            </div>
+            
+            <!-- 字段选择区域 -->
+            <div id="fields-section" class="builder-section" style="display: none;">
+                <h4 class="builder-title">🎯 选择显示字段</h4>
+                <div id="field-selector" class="field-selector">
+                    <!-- 字段选项将通过JavaScript动态加载 -->
+                </div>
+            </div>
+            
+            <!-- 筛选条件区域 -->
+            <div id="filters-section" class="builder-section" style="display: none;">
+                <h4 class="builder-title">🔍 筛选条件</h4>
+                <div id="filter-builder">
+                    <div class="dynamic-form-item">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">字段</label>
+                                <select name="filter_field" class="form-control">
+                                    <option value="">选择字段</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">操作</label>
+                                <select name="filter_operator" class="form-control">
+                                    <option value="equals">等于</option>
+                                    <option value="contains">包含</option>
+                                    <option value="greater">大于</option>
+                                    <option value="less">小于</option>
+                                    <option value="between">介于</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">值</label>
+                                <input type="text" name="filter_value" class="form-control">
+                            </div>
+                            <div class="form-group" style="display: flex; align-items: flex-end;">
+                                <button type="button" onclick="addFilter()" class="btn btn-secondary">+ 添加条件</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 排序设置 -->
+            <div id="sort-section" class="builder-section" style="display: none;">
+                <h4 class="builder-title">📊 排序设置</h4>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label">排序字段</label>
+                        <select id="sort_field" name="sort_field" class="form-control">
+                            <option value="">请先选择字段</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">排序方式</label>
+                        <select name="sort_order" class="form-control">
+                            <option value="asc">升序</option>
+                            <option value="desc">降序</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 数据预览 -->
+            <div id="preview-section" class="builder-section" style="display: none;">
+                <h4 class="builder-title">👁️ 数据预览</h4>
+                <button type="button" onclick="loadPreview()" class="btn btn-primary">预览数据</button>
+                <div id="preview-content" style="margin-top: 1rem;">
+                    <!-- 预览内容将通过JavaScript加载 -->
+                </div>
+            </div>
+            
+            <input type="hidden" id="config" name="config">
+            
+            <div class="btn-group" style="margin-top: 2rem;">
+                <button type="submit" class="btn btn-primary">创建报表</button>
+                <button type="button" onclick="previewReport()" class="btn btn-success">预览报表</button>
+                <a href="{{ url_for('reports') }}" class="btn btn-secondary">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+let selectedFields = [];
+let filters = [];
+
+function loadFields() {
+    const reportType = document.getElementById('report_type').value;
+    
+    if (!reportType) {
+        hideAllSections();
+        return;
+    }
+    
+    // 显示所有配置区域
+    document.querySelectorAll('.builder-section').forEach(section => {
+        section.style.display = 'block';
+    });
+    
+    // 加载字段选项
+    fetch(`/api/report-fields/${reportType}`)
+        .then(response => response.json())
+        .then(data => {
+            renderFieldOptions(data.fields);
+            updateFilterOptions(data.fields);
+            updateSortOptions(data.fields);
+        })
+        .catch(error => {
+            showNotification('加载字段失败: ' + error.message, 'error');
+        });
+}
+
+function renderFieldOptions(fields) {
+    const container = document.getElementById('field-selector');
+    container.innerHTML = '';
+    
+    fields.forEach(field => {
+        const option = document.createElement('div');
+        option.className = 'field-option';
+        option.innerHTML = `
+            <input type="checkbox" id="field_${field.name}" value="${field.name}" 
+                   onchange="toggleField('${field.name}', '${field.label}')">
+            <label for="field_${field.name}" style="margin: 0; cursor: pointer;">
+                ${field.label}
+            </label>
+        `;
+        container.appendChild(option);
+    });
+}
+
+function toggleField(name, label) {
+    const index = selectedFields.findIndex(f => f.name === name);
+    
+    if (index > -1) {
+        selectedFields.splice(index, 1);
+        document.getElementById(`field_${name}`).closest('.field-option').classList.remove('selected');
+    } else {
+        selectedFields.push({ name, label });
+        document.getElementById(`field_${name}`).closest('.field-option').classList.add('selected');
+    }
+}
+
+function updateFilterOptions(fields) {
+    const selects = document.querySelectorAll('[name="filter_field"]');
+    selects.forEach(select => {
+        select.innerHTML = '<option value="">选择字段</option>';
+        fields.forEach(field => {
+            select.innerHTML += `<option value="${field.name}">${field.label}</option>`;
+        });
+    });
+}
+
+function updateSortOptions(fields) {
+    const sortField = document.getElementById('sort_field');
+    sortField.innerHTML = '<option value="">请先选择字段</option>';
+    
+    // 只显示已选择的字段
+    selectedFields.forEach(field => {
+        sortField.innerHTML += `<option value="${field.name}">${field.label}</option>`;
+    });
+}
+
+function addFilter() {
+    const container = document.getElementById('filter-builder');
+    const newItem = document.createElement('div');
+    newItem.className = 'dynamic-form-item';
+    newItem.innerHTML = `
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">字段</label>
+                <select name="filter_field" class="form-control">
+                    <option value="">选择字段</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">操作</label>
+                <select name="filter_operator" class="form-control">
+                    <option value="equals">等于</option>
+                    <option value="contains">包含</option>
+                    <option value="greater">大于</option>
+                    <option value="less">小于</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">值</label>
+                <input type="text" name="filter_value" class="form-control">
+            </div>
+            <div class="form-group" style="display: flex; align-items: flex-end;">
+                <button type="button" onclick="removeFormItem(this)" class="btn btn-danger">删除</button>
+            </div>
+        </div>
+    `;
+    container.appendChild(newItem);
+    
+    // 更新新添加项的字段选项
+    const reportType = document.getElementById('report_type').value;
+    fetch(`/api/report-fields/${reportType}`)
+        .then(response => response.json())
+        .then(data => {
+            updateFilterOptions(data.fields);
+        });
+}
+
+function loadPreview() {
+    const reportType = document.getElementById('report_type').value;
+    
+    if (!reportType) {
+        showNotification('请先选择数据源', 'warning');
+        return;
+    }
+    
+    const previewContent = document.getElementById('preview-content');
+    showLoading(previewContent);
+    
+    fetch(`/api/data-preview/${reportType}?limit=5`)
+        .then(response => response.json())
+        .then(data => {
+            renderPreviewTable(data.data);
+        })
+        .catch(error => {
+            previewContent.innerHTML = '<p style="color: var(--danger-color);">加载预览失败: ' + error.message + '</p>';
+        });
+}
+
+function renderPreviewTable(data) {
+    const previewContent = document.getElementById('preview-content');
+    
+    if (!data || data.length === 0) {
+        previewContent.innerHTML = '<p style="color: var(--secondary-color);">暂无数据</p>';
+        return;
+    }
+    
+    let html = '<div style="overflow-x: auto;"><table class="table"><thead><tr>';
+    
+    // 表头
+    Object.keys(data[0]).forEach(key => {
+        if (key !== 'id') {
+            html += `<th>${key}</th>`;
+        }
+    });
+    html += '</tr></thead><tbody>';
+    
+    // 数据行
+    data.forEach(row => {
+        html += '<tr>';
+        Object.keys(row).forEach(key => {
+            if (key !== 'id') {
+                html += `<td>${row[key] || '-'}</td>`;
+            }
+        });
+        html += '</tr>';
+    });
+    
+    html += '</tbody></table></div>';
+    previewContent.innerHTML = html;
+}
+
+function previewReport() {
+    generateConfig();
+    
+    const config = {
+        fields: selectedFields,
+        filters: collectFilters(),
+        sort_field: document.getElementById('sort_field').value,
+        sort_order: document.querySelector('[name="sort_order"]').value
+    };
+    
+    // 在新窗口中预览报表
+    const previewWindow = window.open('', '_blank');
+    previewWindow.document.write(`
+        <html>
+            <head>
+                <title>报表预览</title>
+                <style>
+                    body { font-family: Arial, sans-serif; margin: 20px; }
+                    table { border-collapse: collapse; width: 100%; }
+                    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+                    th { background-color: #f2f2f2; }
+                </style>
+            </head>
+            <body>
+                <h2>报表预览</h2>
+                <p><strong>配置:</strong></p>
+                <pre>${JSON.stringify(config, null, 2)}</pre>
+                <p>预览功能正在开发中...</p>
+            </body>
+        </html>
+    `);
+}
+
+function generateConfig() {
+    const config = {
+        fields: selectedFields,
+        filters: collectFilters(),
+        sort_field: document.getElementById('sort_field').value,
+        sort_order: document.querySelector('[name="sort_order"]').value
+    };
+    
+    document.getElementById('config').value = JSON.stringify(config);
+}
+
+function collectFilters() {
+    const filterItems = document.querySelectorAll('#filter-builder .dynamic-form-item');
+    const filters = [];
+    
+    filterItems.forEach(item => {
+        const field = item.querySelector('[name="filter_field"]').value;
+        const operator = item.querySelector('[name="filter_operator"]').value;
+        const value = item.querySelector('[name="filter_value"]').value;
+        
+        if (field && operator && value) {
+            filters.push({ field, operator, value });
+        }
+    });
+    
+    return filters;
+}
+
+function hideAllSections() {
+    document.querySelectorAll('.builder-section').forEach(section => {
+        section.style.display = 'none';
+    });
+}
+
+// 提交前生成配置
+document.querySelector('form').addEventListener('submit', function(e) {
+    generateConfig();
+});
+</script>
+{% endblock %}

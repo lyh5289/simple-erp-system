@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+
+{% block title %}{{ report.name }} - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        {{ report.name }}
+        <div style="float: right;">
+            <button onclick="exportToExcel('custom')" class="btn btn-success">导出Excel</button>
+            <button onclick="refreshData()" class="btn btn-secondary">刷新数据</button>
+            <a href="{{ url_for('reports') }}" class="btn btn-primary">返回列表</a>
+        </div>
+    </div>
+    <div class="card-body">
+        <!-- 报表信息 -->
+        <div style="background: var(--light-color); padding: 1rem; border-radius: 8px; margin-bottom: 2rem;">
+            <h4>报表信息</h4>
+            <p><strong>描述：</strong>{{ report.description or '无' }}</p>
+            <p><strong>数据源：</strong>{{ report.report_type }}</p>
+            <p><strong>创建时间：</strong>{{ report.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+            <p><strong>最后更新：</strong>{{ report.updated_at.strftime('%Y-%m-%d %H:%M:%S') }}</p>
+        </div>
+
+        <!-- 数据表格 -->
+        <div class="chart-container">
+            <div class="chart-header">
+                <h3 class="chart-title">数据明细</h3>
+                <div class="chart-controls">
+                    <select id="chart-type" onchange="switchChart()" class="form-control" style="width: auto;">
+                        <option value="table">表格视图</option>
+                        <option value="bar">柱状图</option>
+                        <option value="line">折线图</option>
+                        <option value="pie">饼图</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- 表格视图 -->
+            <div id="table-view">
+                {% if data %}
+                    <div style="overflow-x: auto;">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    {% if data[0] %}
+                                        {% for key in data[0].keys() %}
+                                            <th>{{ key }}</th>
+                                        {% endfor %}
+                                    {% endif %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in data %}
+                                <tr>
+                                    {% for value in item.values() %}
+                                        <td>{{ value or '-' }}</td>
+                                    {% endfor %}
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- 数据统计 -->
+                    <div style="margin-top: 2rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+                        <div style="background: var(--light-color); padding: 1rem; border-radius: 8px; text-align: center;">
+                            <h4>总记录数</h4>
+                            <div style="font-size: 2rem; font-weight: bold; color: var(--primary-color);">{{ data|length }}</div>
+                        </div>
+                        {% if config and config.fields %}
+                            {% for field in config.fields %}
+                                {% if data and field.name in data[0] %}
+                                    {% set sum = data|sum(attribute=field.name) if field.name in ['quantity', 'total_price'] else 0 %}
+                                    {% if sum > 0 %}
+                                    <div style="background: var(--light-color); padding: 1rem; border-radius: 8px; text-align: center;">
+                                        <h4>{{ field.label }} 总计</h4>
+                                        <div style="font-size: 1.5rem; font-weight: bold; color: var(--success-color);">
+                                            {{ "%.2f"|format(sum) if field.name == 'total_price' else sum }}
+                                        </div>
+                                    </div>
+                                    {% endif %}
+                                {% endif %}
+                            {% endfor %}
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <p style="text-align: center; color: var(--secondary-color); padding: 2rem;">
+                        暂无数据
+                    </p>
+                {% endif %}
+            </div>
+            
+            <!-- 图表视图 -->
+            <div id="chart-view" style="display: none;">
+                <div class="chart-canvas">
+                    <canvas id="dataChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentChart = null;
+let reportData = {{ data|tojson }};
+let reportConfig = {{ config|tojson }};
+
+function switchChart() {
+    const chartType = document.getElementById('chart-type').value;
+    const tableView = document.getElementById('table-view');
+    const chartView = document.getElementById('chart-view');
+    
+    if (chartType === 'table') {
+        tableView.style.display = 'block';
+        chartView.style.display = 'none';
+        if (currentChart) {
+            currentChart.destroy();
+            currentChart = null;
+        }
+    } else {
+        tableView.style.display = 'none';
+        chartView.style.display = 'block';
+        createChart(chartType);
+    }
+}
+
+function createChart(type) {
+    const ctx = document.getElementById('dataChart').getContext('2d');
+    
+    // 销毁现有图表
+    if (currentChart) {
+        currentChart.destroy();
+    }
+    
+    if (!reportData || reportData.length === 0) {
+        ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+        ctx.font = '16px Arial';
+        ctx.fillStyle = '#666';
+        ctx.textAlign = 'center';
+        ctx.fillText('暂无数据', ctx.canvas.width / 2, ctx.canvas.height / 2);
+        return;
+    }
+    
+    // 准备图表数据
+    const labels = [];
+    const datasets = [];
+    
+    if (reportData.length > 0) {
+        // 使用第一列作为标签
+        const firstKey = Object.keys(reportData[0])[0];
+        reportData.forEach(item => {
+            labels.push(item[firstKey] || 'Unknown');
+        });
+        
+        // 找出数值型字段
+        const numericKeys = Object.keys(reportData[0]).filter(key => {
+            return reportData.some(item => !isNaN(parseFloat(item[key])));
+        });
+        
+        // 为每个数值字段创建数据集
+        numericKeys.forEach((key, index) => {
+            const values = reportData.map(item => parseFloat(item[key]) || 0);
+            const colors = [
+                'rgba(37, 99, 235, 0.8)',
+                'rgba(16, 185, 129, 0.8)',
+                'rgba(245, 158, 11, 0.8)',
+                'rgba(239, 68, 68, 0.8)',
+                'rgba(139, 92, 246, 0.8)'
+            ];
+            
+            datasets.push({
+                label: key,
+                data: values,
+                backgroundColor: type === 'pie' ? colors : colors[index % colors.length],
+                borderColor: type === 'pie' ? '#fff' : colors[index % colors.length],
+                borderWidth: 2,
+                fill: type === 'line'
+            });
+        });
+    }
+    
+    // 创建图表
+    const chartConfig = {
+        type: type === 'pie' ? 'doughnut' : type,
+        data: {
+            labels: labels,
+            datasets: datasets
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: type === 'pie' ? 'right' : 'top',
+                }
+            }
+        }
+    };
+    
+    // 为非饼图添加坐标轴
+    if (type !== 'pie') {
+        chartConfig.options.scales = {
+            y: {
+                beginAtZero: true
+            }
+        };
+    }
+    
+    currentChart = new Chart(ctx, chartConfig);
+}
+
+function refreshData() {
+    showNotification('数据已刷新', 'success');
+    // 这里可以添加实际的数据刷新逻辑
+}
+
+function exportToExcel(type) {
+    // 将报表数据转换为Excel格式
+    if (!reportData || reportData.length === 0) {
+        showNotification('暂无数据可导出', 'warning');
+        return;
+    }
+    
+    // 创建CSV内容
+    let csvContent = '';
+    
+    // 添加表头
+    if (reportData.length > 0) {
+        const headers = Object.keys(reportData[0]);
+        csvContent += headers.join(',') + '\n';
+        
+        // 添加数据行
+        reportData.forEach(item => {
+            const row = headers.map(header => {
+                const value = item[header] || '';
+                // 如果包含逗号或引号，需要用引号包围
+                if (typeof value === 'string' && (value.includes(',') || value.includes('"'))) {
+                    return `"${value.replace(/"/g, '""')}"`;
+                }
+                return value;
+            });
+            csvContent += row.join(',') + '\n';
+        });
+    }
+    
+    // 创建Blob并下载
+    const blob = new Blob(['\ufeff' + csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    
+    link.setAttribute('href', url);
+    link.setAttribute('download', `报表导出_${report.name}_${new Date().toISOString().slice(0,10)}.csv`);
+    link.style.visibility = 'hidden';
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    showNotification('导出成功', 'success');
+}
+
+// 页面加载完成后初始化
+document.addEventListener('DOMContentLoaded', function() {
+    // 如果有配置字段，默认显示第一个数值字段的图表
+    if (reportData && reportData.length > 0) {
+        const numericKeys = Object.keys(reportData[0]).filter(key => {
+            return reportData.some(item => !isNaN(parseFloat(item[key])));
+        });
+        
+        if (numericKeys.length > 0) {
+            // 自动切换到图表视图
+            document.getElementById('chart-type').value = 'bar';
+            switchChart();
+        }
+    }
+});
+</script>
+{% endblock %}

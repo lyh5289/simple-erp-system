@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ERP管理系统{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/modern.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    {% if current_user.is_authenticated %}
+    <nav class="navbar">
+        <div class="nav-container">
+            <a href="{{ url_for('index') }}" class="nav-brand">ERP管理系统</a>
+            <ul class="nav-menu">
+                <li class="nav-item"><a href="{{ url_for('index') }}" {% if request.endpoint == 'index' %}class="active"{% endif %}>🏠 首页</a></li>
+                <li class="nav-item"><a href="{{ url_for('products') }}" {% if request.endpoint in ['products', 'add_product', 'edit_product'] %}class="active"{% endif %}>📦 商品管理</a></li>
+                <li class="nav-item"><a href="{{ url_for('inventory') }}" {% if request.endpoint == 'inventory' %}class="active"{% endif %}>📊 库存管理</a></li>
+                <li class="nav-item"><a href="{{ url_for('purchases') }}" {% if request.endpoint in ['purchases', 'add_purchase'] %}class="active"{% endif %}>🛒 采购管理</a></li>
+                <li class="nav-item"><a href="{{ url_for('sales') }}" {% if request.endpoint in ['sales', 'add_sale'] %}class="active"{% endif %}>💰 销售管理</a></li>
+                <li class="nav-item"><a href="{{ url_for('reports') }}" {% if request.endpoint in ['reports', 'create_report', 'view_report', 'report_template'] %}class="active"{% endif %}>📈 报表中心</a></li>
+                <li class="nav-item"><a href="{{ url_for('logout') }}">🚪 退出</a></li>
+            </ul>
+        </div>
+    </nav>
+    {% endif %}
+
+    <div class="messages">
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="message">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+    </div>
+
+    <main class="container">
+        {% block content %}{% endblock %}
+    </main>
+
+    <script>
+        // 全局状态管理
+        const appState = {
+            selectedItems: new Set(),
+            currentTable: ''
+        };
+
+        // 自动隐藏消息
+        setTimeout(function() {
+            const messages = document.querySelectorAll('.message');
+            messages.forEach(function(message) {
+                message.style.opacity = '0';
+                setTimeout(function() {
+                    message.remove();
+                }, 300);
+            });
+        }, 3000);
+
+        // 动态添加表单项
+        function addFormItem(container, template) {
+            const div = document.createElement('div');
+            div.className = 'dynamic-form-item';
+            div.innerHTML = template;
+            container.appendChild(div);
+        }
+
+        // 删除表单项
+        function removeFormItem(element) {
+            element.closest('.dynamic-form-item').remove();
+        }
+
+        // 确认删除
+        function confirmDelete() {
+            return confirm('确定要删除这个项目吗？');
+        }
+
+        // 格式化货币
+        function formatCurrency(amount) {
+            return '¥' + parseFloat(amount).toFixed(2);
+        }
+
+        // 格式化日期
+        function formatDate(dateString) {
+            const date = new Date(dateString);
+            return date.toLocaleDateString('zh-CN');
+        }
+
+        // 多选功能
+        function toggleSelection(checkbox) {
+            const row = checkbox.closest('tr');
+            const id = checkbox.dataset.id;
+            
+            if (checkbox.checked) {
+                appState.selectedItems.add(id);
+                row.classList.add('selected');
+            } else {
+                appState.selectedItems.delete(id);
+                row.classList.remove('selected');
+            }
+            
+            updateSelectionUI();
+        }
+
+        function toggleSelectAll(checkbox) {
+            const checkboxes = document.querySelectorAll('.item-checkbox');
+            const isChecked = checkbox.checked;
+            
+            checkboxes.forEach(cb => {
+                cb.checked = isChecked;
+                const row = cb.closest('tr');
+                const id = cb.dataset.id;
+                
+                if (isChecked) {
+                    appState.selectedItems.add(id);
+                    row.classList.add('selected');
+                } else {
+                    appState.selectedItems.delete(id);
+                    row.classList.remove('selected');
+                }
+            });
+            
+            updateSelectionUI();
+        }
+
+        function updateSelectionUI() {
+            const count = appState.selectedItems.size;
+            const countElement = document.getElementById('selected-count');
+            if (countElement) {
+                countElement.textContent = `已选择 ${count} 项`;
+            }
+            
+            // 显示/隐藏批量操作按钮
+            const batchActions = document.getElementById('batch-actions');
+            if (batchActions) {
+                batchActions.style.display = count > 0 ? 'flex' : 'none';
+            }
+        }
+
+        // Excel导出功能
+        function exportToExcel(tableType) {
+            const ids = Array.from(appState.selectedItems);
+            if (ids.length === 0) {
+                showNotification('请先选择要导出的项目', 'warning');
+                return;
+            }
+            
+            const url = `/export/${tableType}?ids=${ids.join(',')}`;
+            
+            // 创建隐藏的下载链接
+            const link = document.createElement('a');
+            link.href = url;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            showNotification('导出成功', 'success');
+        }
+
+        // 通知功能
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.innerHTML = `
+                <div style="display: flex; align-items: center; gap: 0.5rem;">
+                    <span>${type === 'success' ? '✅' : type === 'warning' ? '⚠️' : type === 'error' ? '❌' : 'ℹ️'}</span>
+                    <span>${message}</span>
+                </div>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.style.opacity = '0';
+                setTimeout(() => {
+                    document.body.removeChild(notification);
+                }, 300);
+            }, 3000);
+        }
+
+        // 图表初始化
+        function initChart(canvasId, type, data, options = {}) {
+            const ctx = document.getElementById(canvasId);
+            if (!ctx) return;
+            
+            const defaultOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        position: 'top',
+                    }
+                }
+            };
+            
+            new Chart(ctx, {
+                type: type,
+                data: data,
+                options: { ...defaultOptions, ...options }
+            });
+        }
+
+        // 加载动画
+        function showLoading(element) {
+            element.innerHTML = '<div class="loading-spinner"></div> 加载中...';
+        }
+
+        function hideLoading(element, originalContent) {
+            element.innerHTML = originalContent;
+        }
+
+        // 拖拽排序
+        function enableDragAndDrop(selector) {
+            const items = document.querySelectorAll(selector);
+            let draggedItem = null;
+
+            items.forEach(item => {
+                item.draggable = true;
+                
+                item.addEventListener('dragstart', function(e) {
+                    draggedItem = this;
+                    this.style.opacity = '0.5';
+                });
+                
+                item.addEventListener('dragend', function(e) {
+                    this.style.opacity = '';
+                });
+                
+                item.addEventListener('dragover', function(e) {
+                    e.preventDefault();
+                    this.classList.add('drag-over');
+                });
+                
+                item.addEventListener('dragleave', function(e) {
+                    this.classList.remove('drag-over');
+                });
+                
+                item.addEventListener('drop', function(e) {
+                    e.preventDefault();
+                    this.classList.remove('drag-over');
+                    
+                    if (this !== draggedItem) {
+                        const container = this.parentNode;
+                        container.insertBefore(draggedItem, this);
+                    }
+                });
+            });
+        }
+
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            // 初始化所有多选功能
+            const checkboxes = document.querySelectorAll('.item-checkbox');
+            checkboxes.forEach(checkbox => {
+                checkbox.addEventListener('change', function() {
+                    toggleSelection(this);
+                });
+            });
+            
+            // 初始化全选功能
+            const selectAllCheckbox = document.getElementById('select-all');
+            if (selectAllCheckbox) {
+                selectAllCheckbox.addEventListener('change', function() {
+                    toggleSelectAll(this);
+                });
+            }
+        });
+    </script>
+
+    {% block scripts %}{% endblock %}
+</body>
+</html>

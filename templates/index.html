@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+
+{% block title %}首页 - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="stats-grid">
+    <div class="stat-card">
+        <h3>商品总数</h3>
+        <div class="stat-number">{{ total_products }}</div>
+        <div class="stat-label">系统中的商品种类</div>
+    </div>
+    
+    <div class="stat-card" style="border-left-color: #e74c3c;">
+        <h3>低库存预警</h3>
+        <div class="stat-number" style="color: #e74c3c;">{{ low_stock_products }}</div>
+        <div class="stat-label">低于最小库存的商品</div>
+    </div>
+    
+    <div class="stat-card" style="border-left-color: #27ae60;">
+        <h3>今日采购</h3>
+        <div class="stat-number" style="color: #27ae60;">{{ today_purchases }}</div>
+        <div class="stat-label">新建的采购订单</div>
+    </div>
+    
+    <div class="stat-card" style="border-left-color: #f39c12;">
+        <h3>今日销售</h3>
+        <div class="stat-number" style="color: #f39c12;">{{ today_sales }}</div>
+        <div class="stat-label">新建的销售订单</div>
+    </div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">
+    <div class="card">
+        <div class="card-header">
+            最近采购订单
+        </div>
+        <div class="card-body">
+            {% if recent_purchases %}
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>订单号</th>
+                            <th>供应商</th>
+                            <th>金额</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for order in recent_purchases %}
+                        <tr>
+                            <td>{{ order.order_no }}</td>
+                            <td>{{ order.supplier }}</td>
+                            <td>¥{{ "%.2f"|format(order.total_amount) }}</td>
+                            <td>
+                                <span class="status-badge status-{{ order.status }}">
+                                    {% if order.status == 'pending' %} 待确认
+                                    {% elif order.status == 'confirmed' %} 已确认
+                                    {% elif order.status == 'received' %}已收货
+                                    {% elif order.status == 'cancelled' %} 已取消
+                                    {% endif %}
+                                </span>
+                            </td>
+                            <td>
+                                <a href="{{ url_for('confirm_purchase', id=order.id) }}" class="btn btn-sm btn-primary">确认</a>
+                                {% if order.status == 'confirmed' %}
+                                <a href="{{ url_for('receive_purchase', id=order.id) }}" class="btn btn-sm btn-success">收货</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p style="text-align: center; color: #7f8c8d;">暂无采购订单</p>
+            {% endif %}
+        </div>
+    </div>
+    
+    <div class="card">
+        <div class="card-header">
+            最近销售订单
+        </div>
+        <div class="card-body">
+            {% if recent_sales %}
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>订单号</th>
+                            <th>客户</th>
+                            <th>金额</th>
+                            <th>状态</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for order in recent_sales %}
+                        <tr>
+                            <td>{{ order.order_no }}</td>
+                            <td>{{ order.customer }}</td>
+                            <td>¥{{ "%.2f"|format(order.total_amount) }}</td>
+                            <td>
+                                <span class="status-badge status-{{ order.status }}">
+                                    {% if order.status == 'pending' %} 待确认
+                                    {% elif order.status == 'confirmed' %} 已确认
+                                    {% elif order.status == 'shipped' %} 已发货
+                                    {% elif order.status == 'delivered' %} 已送达
+                                    {% elif order.status == 'cancelled' %} 已取消
+                                    {% endif %}
+                                </span>
+                            </td>
+                            <td>
+                                <a href="{{ url_for('confirm_sale', id=order.id) }}" class="btn btn-sm btn-primary">确认</a>
+                                {% if order.status == 'confirmed' %}
+                                <a href="{{ url_for('ship_sale', id=order.id) }}" class="btn btn-sm btn-warning">发货</a>
+                                {% elif order.status == 'shipped' %}
+                                <a href="{{ url_for('deliver_sale', id=order.id) }}" class="btn btn-sm btn-success">送达</a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% else %}
+                <p style="text-align: center; color: #7f8c8d;">暂无销售订单</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        快速操作
+    </div>
+    <div class="card-body">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+            <a href="{{ url_for('add_product') }}" class="btn btn-primary" style="text-align: center;">添加商品</a>
+            <a href="{{ url_for('add_purchase') }}" class="btn btn-success" style="text-align: center;">创建采购订单</a>
+            <a href="{{ url_for('add_sale') }}" class="btn btn-warning" style="text-align: center;">创建销售订单</a>
+            <a href="{{ url_for('inventory') }}" class="btn btn-secondary" style="text-align: center;">查看库存</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

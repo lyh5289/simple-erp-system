@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+
+{% block title %}采购管理 - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        采购管理
+        <div style="float: right;">
+            <a href="{{ url_for('add_purchase') }}" class="btn btn-primary">创建采购订单</a>
+        </div>
+    </div>
+    <div class="card-body">
+        <!-- 多选控制区 -->
+        <div class="selection-controls">
+            <div class="checkbox-wrapper">
+                <input type="checkbox" id="select-all" class="custom-checkbox">
+                <label for="select-all">全选</label>
+            </div>
+            <span id="selected-count" class="selected-count" style="display: none;">已选择 0 项</span>
+            <div id="batch-actions" class="batch-actions" style="display: none;">
+                <button onclick="exportToExcel('purchases')" class="btn btn-success btn-sm">
+                    📊 导出Excel
+                </button>
+                <button onclick="batchUpdateStatus()" class="btn btn-warning btn-sm">
+                    🔄 批量更新状态
+                </button>
+                <button onclick="batchCopyOrders()" class="btn btn-primary btn-sm">
+                    📋 批量复制
+                </button>
+            </div>
+        </div>
+        {% if orders.items %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th style="width: 50px;">选择</th>
+                        <th>订单号</th>
+                        <th>供应商</th>
+                        <th>订单金额</th>
+                        <th>订单日期</th>
+                        <th>状态</th>
+                        <th>创建人</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for order in orders.items %}
+                        <tr>
+                            <td>
+                                <input type="checkbox" class="item-checkbox custom-checkbox" 
+                                       data-id="{{ order.id }}" 
+                                       onchange="toggleSelection(this)">
+                            </td>
+                            <td>{{ order.order_no }}</td>
+                        <td>{{ order.supplier }}</td>
+                        <td>¥{{ "%.2f"|format(order.total_amount) }}</td>
+                        <td>{{ order.order_date.strftime('%Y-%m-%d') }}</td>
+                        <td>
+                            <span class="status-badge status-{{ order.status }}">
+                                {% if order.status == 'pending' %}待确认
+                                {% elif order.status == 'confirmed' %}已确认
+                                {% elif order.status == 'received' %} 已收货
+                                {% elif order.status == 'cancelled' %} 已取消
+                                {% endif %}
+                            </span>
+                        </td>
+                        <td>{{ order.user.username }}</td>
+                        <td class="btn-group">
+                            {% if order.status == 'pending' %}
+                                <a href="{{ url_for('confirm_purchase', id=order.id) }}" class="btn btn-sm btn-primary">确认</a>
+                            {% elif order.status == 'confirmed' %}
+                                <a href="{{ url_for('receive_purchase', id=order.id) }}" class="btn btn-sm btn-success">收货</a>
+                            {% endif %}
+                            <button onclick="showOrderDetails({{ order.id }})" class="btn btn-sm btn-secondary">详情</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            
+            <!-- 分页 -->
+            {% if orders.pages > 1 %}
+            <div class="pagination">
+                {% if orders.has_prev %}
+                    <a href="{{ url_for('purchases', page=orders.prev_num) }}">上一页</a>
+                {% endif %}
+                
+                {% for page_num in orders.iter_pages() %}
+                    {% if page_num %}
+                        {% if page_num != orders.page %}
+                            <a href="{{ url_for('purchases', page=page_num) }}">{{ page_num }}</a>
+                        {% else %}
+                            <a href="#" class="active">{{ page_num }}</a>
+                        {% endif %}
+                    {% else %}
+                        <span>...</span>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if orders.has_next %}
+                    <a href="{{ url_for('purchases', page=orders.next_num) }}">下一页</a>
+                {% endif %}
+            </div>
+            {% endif %}
+        {% else %}
+            <p style="text-align: center; color: #7f8c8d;">暂无采购订单</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 订单详情模态框 -->
+<div id="orderModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000;">
+    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 2rem; border-radius: 8px; width: 90%; max-width: 600px; max-height: 80vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <h3>订单详情</h3>
+            <button onclick="hideOrderDetails()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button>
+        </div>
+        <div id="orderDetails"></div>
+    </div>
+</div>
+
+<script>
+function showOrderDetails(orderId) {
+    fetch(`/purchase/details/${orderId}`)
+        .then(response => response.json())
+        .then(data => {
+            let html = `
+                <div style="margin-bottom: 1rem;">
+                    <p><strong>订单号：</strong>${data.order_no}</p>
+                    <p><strong>供应商：</strong>${data.supplier}</p>
+                    <p><strong>总金额：</strong>¥${parseFloat(data.total_amount).toFixed(2)}</p>
+                    <p><strong>订单日期：</strong>${data.order_date}</p>
+                    <p><strong>状态：</strong>${data.status_text}</p>
+                </div>
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>商品名称</th>
+                            <th>数量</th>
+                            <th>单价</th>
+                            <th>小计</th>
+                            <th>已收货</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+            `;
+            
+            data.items.forEach(item => {
+                html += `
+                    <tr>
+                        <td>${item.product_name}</td>
+                        <td>${item.quantity}</td>
+                        <td>¥${parseFloat(item.unit_price).toFixed(2)}</td>
+                        <td>¥${parseFloat(item.total_price).toFixed(2)}</td>
+                        <td>${item.received_quantity || 0}</td>
+                    </tr>
+                `;
+            });
+            
+            html += '</tbody></table>';
+            document.getElementById('orderDetails').innerHTML = html;
+            document.getElementById('orderModal').style.display = 'block';
+        })
+        .catch(error => {
+            console.error('获取订单详情失败:', error);
+            alert('获取订单详情失败');
+        });
+}
+
+function hideOrderDetails() {
+    document.getElementById('orderModal').style.display = 'none';
+}
+
+// 点击模态框外部关闭
+document.getElementById('orderModal').onclick = function(e) {
+    if (e.target === this) {
+        hideOrderDetails();
+    }
+}
+
+// 批量复制订单
+function batchCopyOrders() {
+    const selectedIds = Array.from(appState.selectedItems);
+    if (selectedIds.length === 0) {
+        showNotification('请先选择要复制的订单', 'warning');
+        return;
+    }
+    
+    if (confirm(`确定要复制选中的 ${selectedIds.length} 个订单吗？`)) {
+        fetch('/api/purchases/batch-copy', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ ids: selectedIds })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification(`成功复制 ${data.copied} 个订单，失败 ${data.failed} 个`, 'success');
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
+            } else {
+                showNotification('批量复制失败: ' + data.message, 'error');
+            }
+        })
+        .catch(error => {
+            showNotification('批量复制失败: ' + error.message, 'error');
+        });
+    }
+}
+</script>
+{% endblock %}

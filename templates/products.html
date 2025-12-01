@@ -1,0 +1,418 @@
+{% extends "base.html" %}
+
+{% block title %}商品管理 - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        商品管理
+        <div style="float: right;">
+            <a href="{{ url_for('add_product') }}" class="btn btn-primary">添加商品</a>
+            <button onclick="document.getElementById('importModal').style.display='block'" class="btn btn-success">导入商品</button>
+            <div class="dropdown" style="display: inline-block;">
+                <button class="btn btn-secondary dropdown-toggle" type="button" id="exportDropdown" data-toggle="dropdown">
+                    导出商品
+                </button>
+                <div class="dropdown-menu" aria-labelledby="exportDropdown">
+                    <a class="dropdown-item" href="{{ url_for('export_data', table_type='products', format='xlsx') }}">Excel格式</a>
+                    <a class="dropdown-item" href="{{ url_for('export_data', table_type='products', format='csv') }}">CSV格式</a>
+                    <a class="dropdown-item" href="{{ url_for('export_data', table_type='products', format='json') }}">JSON格式</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="card-body">
+        <!-- 搜索和筛选区 -->
+        <div class="search-filter-section" style="margin-bottom: 1rem; padding: 1rem; background: #f8f9fa; border-radius: 8px;">
+            <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: center;">
+                <div style="flex: 1; min-width: 200px;">
+                    <input type="text" id="searchInput" placeholder="搜索商品名称或编码" class="form-control" oninput="searchProducts()">
+                </div>
+                <div style="flex: 0 0 200px;">
+                    <select id="categoryFilter" class="form-control" onchange="filterProducts()">
+                        <option value="">所有分类</option>
+                        {% for category in categories %}
+                        <option value="{{ category }}">{{ category }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div style="flex: 0 0 200px;">
+                    <select id="stockFilter" class="form-control" onchange="filterProducts()">
+                        <option value="">所有库存状态</option>
+                        <option value="low">低库存</option>
+                        <option value="normal">正常库存</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 多选控制区 -->
+        <div class="selection-controls">
+            <div class="checkbox-wrapper">
+                <input type="checkbox" id="select-all" class="custom-checkbox">
+                <label for="select-all">全选</label>
+            </div>
+            <span id="selected-count" class="selected-count" style="display: none;">已选择 0 项</span>
+            <div id="batch-actions" class="batch-actions" style="display: none;">
+                <button onclick="exportToExcel('products')" class="btn btn-success btn-sm">
+                    📊 导出Excel
+                </button>
+                <button onclick="batchCopyProducts()" class="btn btn-primary btn-sm">
+                    📋 批量复制
+                </button>
+                <button onclick="batchDeleteProducts()" class="btn btn-danger btn-sm">
+                    🗑️ 批量删除
+                </button>
+            </div>
+        </div>
+        {% if products.items %}
+                <table class="table" id="productsTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 50px;">选择</th>
+                            <th onclick="sortTable(1)">商品编码 <span class="sort-indicator">▼</span></th>
+                            <th onclick="sortTable(2)">商品名称 <span class="sort-indicator"></span></th>
+                            <th onclick="sortTable(3)">分类 <span class="sort-indicator"></span></th>
+                            <th onclick="sortTable(4)">单位 <span class="sort-indicator"></span></th>
+                            <th onclick="sortTable(5)">价格 <span class="sort-indicator"></span></th>
+                            <th onclick="sortTable(6)">最小库存 <span class="sort-indicator"></span></th>
+                            <th onclick="sortTable(7)">创建时间 <span class="sort-indicator"></span></th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for product in products.items %}
+                        <tr data-id="{{ product.id }}" data-name="{{ product.name }}" data-code="{{ product.code }}" 
+                            data-category="{{ product.category or '' }}" data-price="{{ product.price }}" 
+                            data-min-stock="{{ product.min_stock }}" data-stock="{{ product.inventory.quantity if product.inventory else 0 }}">
+                            <td>
+                                <input type="checkbox" class="item-checkbox custom-checkbox" 
+                                       data-id="{{ product.id }}" 
+                                       onchange="toggleSelection(this)">
+                            </td>
+                            <td>{{ product.code }}</td>
+                            <td>
+                                {{ product.name }}
+                                {% if product.inventory and product.inventory.quantity <= product.min_stock %}
+                                    <span class="low-stock">(库存不足)</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ product.category or '-' }}</td>
+                            <td>{{ product.unit }}</td>
+                            <td>¥{{ "%.2f"|format(product.price) }}</td>
+                            <td>{{ product.min_stock }}</td>
+                            <td>{{ product.created_at.strftime('%Y-%m-%d') }}</td>
+                            <td class="btn-group">
+                                <a href="{{ url_for('edit_product', id=product.id) }}" class="btn btn-sm btn-primary">编辑</a>
+                                <a href="{{ url_for('delete_product', id=product.id) }}" class="btn btn-sm btn-danger" onclick="return confirmDelete()">删除</a>
+                                <button onclick="copyProduct({{ product.id }})" class="btn btn-sm btn-secondary">复制</button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            
+            <!-- 分页 -->
+            {% if products.pages > 1 %}
+            <div class="pagination">
+                {% if products.has_prev %}
+                    <a href="{{ url_for('products', page=products.prev_num) }}">上一页</a>
+                {% endif %}
+                
+                {% for page_num in products.iter_pages() %}
+                    {% if page_num %}
+                        {% if page_num != products.page %}
+                            <a href="{{ url_for('products', page=page_num) }}">{{ page_num }}</a>
+                        {% else %}
+                            <a href="#" class="active">{{ page_num }}</a>
+                        {% endif %}
+                    {% else %}
+                        <span>...</span>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if products.has_next %}
+                    <a href="{{ url_for('products', page=products.next_num) }}">下一页</a>
+                {% endif %}
+            </div>
+            {% endif %}
+        {% else %}
+            <p style="text-align: center; color: #7f8c8d;">暂无商品数据</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 导入模态框 -->
+<div id="importModal" class="modal" style="display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.5);">
+    <div class="modal-content" style="background-color: white; margin: 15% auto; padding: 2rem; border-radius: 8px; width: 500px; max-width: 90%;">
+        <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+            <h2>导入商品数据</h2>
+            <span class="close" onclick="document.getElementById('importModal').style.display='none'" style="font-size: 28px; cursor: pointer;">&times;</span>
+        </div>
+        <div class="modal-body">
+            <form id="importForm" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label for="importFile">选择文件 (CSV/JSON)</label>
+                    <input type="file" id="importFile" name="file" accept=".csv,.json" class="form-control" required>
+                </div>
+                <div class="form-group" style="margin-top: 1rem;">
+                    <button type="button" class="btn btn-primary" onclick="importProducts()">开始导入</button>
+                    <button type="button" class="btn btn-secondary" onclick="document.getElementById('importModal').style.display='none'">取消</button>
+                </div>
+            </form>
+            <div id="importResult" style="margin-top: 1rem; padding: 1rem; border-radius: 4px; display: none;"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 搜索商品
+    function searchProducts() {
+        const input = document.getElementById('searchInput');
+        const filter = input.value.toUpperCase();
+        const table = document.getElementById('productsTable');
+        const tr = table.getElementsByTagName('tr');
+        
+        for (let i = 1; i < tr.length; i++) {
+            const td1 = tr[i].getElementsByTagName('td')[1]; // 商品编码
+            const td2 = tr[i].getElementsByTagName('td')[2]; // 商品名称
+            if (td1 || td2) {
+                const txtValue1 = td1.textContent || td1.innerText;
+                const txtValue2 = td2.textContent || td2.innerText;
+                if (txtValue1.toUpperCase().indexOf(filter) > -1 || txtValue2.toUpperCase().indexOf(filter) > -1) {
+                    tr[i].style.display = '';
+                } else {
+                    tr[i].style.display = 'none';
+                }
+            }
+        }
+    }
+    
+    // 筛选商品
+    function filterProducts() {
+        const categoryFilter = document.getElementById('categoryFilter').value;
+        const stockFilter = document.getElementById('stockFilter').value;
+        const table = document.getElementById('productsTable');
+        const tr = table.getElementsByTagName('tr');
+        
+        for (let i = 1; i < tr.length; i++) {
+            const category = tr[i].dataset.category;
+            const stock = parseInt(tr[i].dataset.stock);
+            const minStock = parseInt(tr[i].dataset.minStock);
+            
+            let show = true;
+            
+            // 分类筛选
+            if (categoryFilter && category !== categoryFilter) {
+                show = false;
+            }
+            
+            // 库存状态筛选
+            if (stockFilter === 'low' && stock > minStock) {
+                show = false;
+            } else if (stockFilter === 'normal' && stock <= minStock) {
+                show = false;
+            }
+            
+            tr[i].style.display = show ? '' : 'none';
+        }
+    }
+    
+    // 排序表格
+    let sortColumn = 1;
+    let sortDirection = 'asc';
+    
+    function sortTable(columnIndex) {
+        const table = document.getElementById('productsTable');
+        const tbody = table.getElementsByTagName('tbody')[0];
+        const rows = Array.from(tbody.getElementsByTagName('tr'));
+        
+        // 更新排序方向
+        if (columnIndex === sortColumn) {
+            sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            sortColumn = columnIndex;
+            sortDirection = 'asc';
+        }
+        
+        // 排序行
+        rows.sort((a, b) => {
+            const aValue = a.getElementsByTagName('td')[columnIndex].textContent.trim();
+            const bValue = b.getElementsByTagName('td')[columnIndex].textContent.trim();
+            
+            // 处理数字类型
+            if (!isNaN(parseFloat(aValue)) && !isNaN(parseFloat(bValue))) {
+                return sortDirection === 'asc' ? parseFloat(aValue) - parseFloat(bValue) : parseFloat(bValue) - parseFloat(aValue);
+            }
+            
+            // 处理日期类型
+            if (columnIndex === 7) {
+                const aDate = new Date(aValue);
+                const bDate = new Date(bValue);
+                return sortDirection === 'asc' ? aDate - bDate : bDate - aDate;
+            }
+            
+            // 字符串类型
+            if (aValue < bValue) return sortDirection === 'asc' ? -1 : 1;
+            if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1;
+            return 0;
+        });
+        
+        // 重新插入行
+        rows.forEach(row => tbody.appendChild(row));
+        
+        // 更新排序指示器
+        updateSortIndicators();
+    }
+    
+    function updateSortIndicators() {
+        const indicators = document.querySelectorAll('.sort-indicator');
+        indicators.forEach(indicator => indicator.textContent = '');
+        
+        const currentIndicator = document.querySelectorAll('th')[sortColumn].querySelector('.sort-indicator');
+        currentIndicator.textContent = sortDirection === 'asc' ? '▲' : '▼';
+    }
+    
+    // 复制商品
+    function copyProduct(id) {
+        fetch(`/api/product/copy/${id}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                showNotification('商品复制成功', 'success');
+                setTimeout(() => {
+                    window.location.reload();
+                }, 1000);
+            } else {
+                showNotification('商品复制失败: ' + data.message, 'error');
+            }
+        })
+        .catch(error => {
+            showNotification('商品复制失败: ' + error.message, 'error');
+        });
+    }
+    
+    // 导入商品
+    function importProducts() {
+        const form = document.getElementById('importForm');
+        const formData = new FormData(form);
+        const resultDiv = document.getElementById('importResult');
+        
+        resultDiv.style.display = 'block';
+        resultDiv.innerHTML = '<div class="loading-spinner"></div> 正在导入...';
+        
+        fetch('/api/import/products', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                resultDiv.innerHTML = `<div style="color: green; padding: 1rem; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 4px;">${data.message}</div>`;
+                if (data.errors && data.errors.length > 0) {
+                    resultDiv.innerHTML += '<h4 style="margin-top: 1rem;">错误详情:</h4><ul>';
+                    data.errors.forEach(error => {
+                        resultDiv.innerHTML += `<li style="color: red;">${error}</li>`;
+                    });
+                    resultDiv.innerHTML += '</ul>';
+                }
+                setTimeout(() => {
+                    window.location.reload();
+                }, 2000);
+            } else {
+                resultDiv.innerHTML = `<div style="color: red; padding: 1rem; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 4px;">导入失败: ${data.message}</div>`;
+            }
+        })
+        .catch(error => {
+            resultDiv.innerHTML = `<div style="color: red; padding: 1rem; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 4px;">导入失败: ${error.message}</div>`;
+        });
+    }
+    
+    // 更新导出函数，支持多种格式
+    function exportToExcel(tableType) {
+        const selectedIds = Array.from(appState.selectedItems);
+        if (selectedIds.length === 0) {
+            showNotification('请先选择要导出的项目', 'warning');
+            return;
+        }
+        
+        // 显示导出格式选择
+        const format = prompt('请选择导出格式:', 'xlsx');
+        if (!format) return;
+        
+        const url = `/export/${tableType}?ids=${selectedIds.join(',')}&format=${format}`;
+        window.location.href = url;
+    }
+    
+    // 批量复制商品
+    function batchCopyProducts() {
+        const selectedIds = Array.from(appState.selectedItems);
+        if (selectedIds.length === 0) {
+            showNotification('请先选择要复制的商品', 'warning');
+            return;
+        }
+        
+        if (confirm(`确定要复制选中的 ${selectedIds.length} 个商品吗？`)) {
+            fetch('/api/products/batch-copy', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ ids: selectedIds })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showNotification(`成功复制 ${data.copied} 个商品，失败 ${data.failed} 个`, 'success');
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1000);
+                } else {
+                    showNotification('批量复制失败: ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                showNotification('批量复制失败: ' + error.message, 'error');
+            });
+        }
+    }
+    
+    // 批量删除商品
+    function batchDeleteProducts() {
+        const selectedIds = Array.from(appState.selectedItems);
+        if (selectedIds.length === 0) {
+            showNotification('请先选择要删除的商品', 'warning');
+            return;
+        }
+        
+        if (confirm(`确定要删除选中的 ${selectedIds.length} 个商品吗？`)) {
+            fetch('/api/products/batch-delete', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ ids: selectedIds })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showNotification(`成功删除 ${data.deleted} 个商品，失败 ${data.failed} 个`, 'success');
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1000);
+                } else {
+                    showNotification('批量删除失败: ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                showNotification('批量删除失败: ' + error.message, 'error');
+            });
+        }
+    }
+</script>
+{% endblock %}

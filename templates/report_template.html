@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+
+{% block title %}报表模板管理 - ERP系统{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2>📋 报表模板管理</h2>
+    <div>
+        <a href="{{ url_for('reports') }}" class="btn btn-secondary">
+            <i class="fas fa-arrow-left"></i> 返回报表中心
+        </a>
+        <a href="{{ url_for('create_report') }}" class="btn btn-primary">
+            <i class="fas fa-plus"></i> 创建报表
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card modern-card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h5 class="mb-0">预定义报表模板</h5>
+                <span class="badge bg-primary">{{ templates|length if templates else 0 }} 个模板</span>
+            </div>
+            <div class="card-body">
+                {% if templates %}
+                <div class="row">
+                    {% for template in templates %}
+                    <div class="col-md-6 col-lg-4 mb-4">
+                        <div class="template-card">
+                            <div class="template-header">
+                                <h6>{{ template.name }}</h6>
+                                <div class="template-actions">
+                                    <button class="btn btn-sm btn-outline-primary" onclick="previewTemplate({{ template.id }})">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                    <button class="btn btn-sm btn-outline-success" onclick="useTemplate({{ template.id }})">
+                                        <i class="fas fa-check"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="template-body">
+                                <p class="text-muted small">{{ template.description or '暂无描述' }}</p>
+                                <div class="template-info">
+                                    <span class="badge bg-info">{{ template.type }}</span>
+                                    <small class="text-muted">创建于 {{ template.created_at.strftime('%Y-%m-%d') if template.created_at else '' }}</small>
+                                </div>
+                                {% if template.fields %}
+                                <div class="template-fields">
+                                    <small class="text-muted">包含字段：</small>
+                                    <div class="field-tags">
+                                        {% for field in template.fields.split(',') %}
+                                        <span class="field-tag">{{ field.strip() }}</span>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="empty-state text-center py-5">
+                    <i class="fas fa-file-alt fa-3x text-muted mb-3"></i>
+                    <h5 class="text-muted">暂无报表模板</h5>
+                    <p class="text-muted">您还没有创建任何报表模板</p>
+                    <a href="{{ url_for('create_report') }}" class="btn btn-primary">
+                        <i class="fas fa-plus"></i> 创建第一个报表模板
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 快速模板创建区域 -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card modern-card">
+            <div class="card-header">
+                <h5 class="mb-0">快速创建模板</h5>
+            </div>
+            <div class="card-body">
+                <form id="quickTemplateForm">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label for="templateType">报表类型</label>
+                                <select class="form-select" id="templateType" name="template_type">
+                                    <option value="">选择报表类型</option>
+                                    <option value="inventory">库存报表</option>
+                                    <option value="product">产品报表</option>
+                                    <option value="sales">销售报表</option>
+                                    <option value="purchase">采购报表</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label for="templateName">模板名称</label>
+                                <input type="text" class="form-control" id="templateName" name="template_name" required>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label for="templateDescription">描述</label>
+                                <input type="text" class="form-control" id="templateDescription" name="template_description">
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <div class="form-group">
+                                <label>&nbsp;</label>
+                                <div>
+                                    <button type="submit" class="btn btn-primary w-100">
+                                        <i class="fas fa-plus"></i> 创建
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 预设模板推荐 -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card modern-card">
+            <div class="card-header">
+                <h5 class="mb-0">推荐模板</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3 mb-3">
+                        <div class="recommended-template" onclick="createRecommendedTemplate('inventory_summary')">
+                            <div class="template-icon">
+                                <i class="fas fa-warehouse"></i>
+                            </div>
+                            <h6>库存汇总报表</h6>
+                            <p class="small text-muted">显示所有产品的当前库存状态和价值</p>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <div class="recommended-template" onclick="createRecommendedTemplate('sales_analysis')">
+                            <div class="template-icon">
+                                <i class="fas fa-chart-line"></i>
+                            </div>
+                            <h6>销售分析报表</h6>
+                            <p class="small text-muted">分析销售趋势、客户分布和产品表现</p>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <div class="recommended-template" onclick="createRecommendedTemplate('purchase_summary')">
+                            <div class="template-icon">
+                                <i class="fas fa-shopping-cart"></i>
+                            </div>
+                            <h6>采购汇总报表</h6>
+                            <p class="small text-muted">统计采购订单、供应商信息和成本分析</p>
+                        </div>
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <div class="recommended-template" onclick="createRecommendedTemplate('product_performance')">
+                            <div class="template-icon">
+                                <i class="fas fa-box"></i>
+                            </div>
+                            <h6>产品表现报表</h6>
+                            <p class="small text-muted">展示产品销售排行和库存周转情况</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.template-card {
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1rem;
+    background: var(--card-bg);
+    transition: all 0.3s ease;
+    height: 100%;
+}
+
+.template-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+}
+
+.template-header {
+    display: flex;
+    justify-content: between;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.template-header h6 {
+    margin: 0;
+    color: var(--text-primary);
+    flex-grow: 1;
+}
+
+.template-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.template-body p {
+    margin-bottom: 0.5rem;
+    line-height: 1.4;
+}
+
+.template-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.5rem;
+}
+
+.template-fields {
+    background: var(--bg-light);
+    padding: 0.5rem;
+    border-radius: 6px;
+}
+
+.field-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    margin-top: 0.25rem;
+}
+
+.field-tag {
+    background: var(--primary-color);
+    color: white;
+    padding: 0.125rem 0.5rem;
+    border-radius: 12px;
+    font-size: 0.75rem;
+}
+
+.recommended-template {
+    text-align: center;
+    padding: 1.5rem;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--card-bg);
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.recommended-template:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+    border-color: var(--primary-color);
+}
+
+.template-icon {
+    font-size: 2rem;
+    color: var(--primary-color);
+    margin-bottom: 1rem;
+}
+
+.recommended-template h6 {
+    color: var(--text-primary);
+    margin-bottom: 0.5rem;
+}
+
+.empty-state i {
+    opacity: 0.5;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// 预览模板
+function previewTemplate(templateId) {
+    window.open(`{{ url_for('view_report') }}?id=${templateId}&preview=true`, '_blank');
+}
+
+// 使用模板
+function useTemplate(templateId) {
+    if (confirm('确定要使用这个模板创建报表吗？')) {
+        window.location.href = `{{ url_for('create_report') }}?template=${templateId}`;
+    }
+}
+
+// 创建推荐模板
+function createRecommendedTemplate(type) {
+    const templates = {
+        'inventory_summary': {
+            name: '库存汇总报表',
+            description: '显示所有产品的当前库存状态和价值',
+            type: 'inventory',
+            fields: '产品名称,产品编码,当前库存,安全库存,库存价值,库存状态'
+        },
+        'sales_analysis': {
+            name: '销售分析报表',
+            description: '分析销售趋势、客户分布和产品表现',
+            type: 'sales',
+            fields: '客户名称,产品名称,销售数量,销售金额,销售日期,销售员'
+        },
+        'purchase_summary': {
+            name: '采购汇总报表',
+            description: '统计采购订单、供应商信息和成本分析',
+            type: 'purchase',
+            fields: '供应商名称,产品名称,采购数量,采购金额,采购日期,到货状态'
+        },
+        'product_performance': {
+            name: '产品表现报表',
+            description: '展示产品销售排行和库存周转情况',
+            type: 'product',
+            fields: '产品名称,销售总量,销售金额,库存周转率,利润率,产品分类'
+        }
+    };
+
+    const template = templates[type];
+    if (template) {
+        document.getElementById('templateType').value = template.type;
+        document.getElementById('templateName').value = template.name;
+        document.getElementById('templateDescription').value = template.description;
+        
+        // 滚动到表单
+        document.getElementById('quickTemplateForm').scrollIntoView({ behavior: 'smooth' });
+    }
+}
+
+// 快速创建模板表单提交
+document.getElementById('quickTemplateForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    
+    const formData = new FormData(this);
+    const data = Object.fromEntries(formData);
+    
+    try {
+        const response = await fetch('{{ url_for("report_template") }}', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(data)
+        });
+        
+        if (response.ok) {
+            alert('模板创建成功！');
+            location.reload();
+        } else {
+            alert('模板创建失败，请重试。');
+        }
+    } catch (error) {
+        console.error('Error:', error);
+        alert('模板创建失败，请重试。');
+    }
+});
+</script>
+{% endblock %}

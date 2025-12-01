@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+
+{% block title %}{{ action }}商品 - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        {{ action }}商品
+    </div>
+    <div class="card-body">
+        <form method="POST">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="code" class="form-label">商品编码 *</label>
+                    <input type="text" id="code" name="code" class="form-control" required
+                           value="{% if product %}{{ product.code }}{% endif %}">
+                </div>
+                
+                <div class="form-group">
+                    <label for="name" class="form-label">商品名称 *</label>
+                    <input type="text" id="name" name="name" class="form-control" required
+                           value="{% if product %}{{ product.name }}{% endif %}">
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="category" class="form-label">商品分类</label>
+                    <input type="text" id="category" name="category" class="form-control"
+                           value="{% if product %}{{ product.category }}{% endif %}">
+                </div>
+                
+                <div class="form-group">
+                    <label for="unit" class="form-label">单位</label>
+                    <select id="unit" name="unit" class="form-control">
+                        <option value="个" {% if product and product.unit == '个' %}selected{% endif %}>个</option>
+                        <option value="件" {% if product and product.unit == '件' %}selected{% endif %}>件</option>
+                        <option value="箱" {% if product and product.unit == '箱' %}selected{% endif %}>箱</option>
+                        <option value="包" {% if product and product.unit == '包' %}selected{% endif %}>包</option>
+                        <option value="套" {% if product and product.unit == '套' %}selected{% endif %}>套</option>
+                        <option value="台" {% if product and product.unit == '台' %}selected{% endif %}>台</option>
+                        <option value="kg" {% if product and product.unit == 'kg' %}selected{% endif %}>kg</option>
+                        <option value="g" {% if product and product.unit == 'g' %}selected{% endif %}>g</option>
+                        <option value="L" {% if product and product.unit == 'L' %}selected{% endif %}>L</option>
+                        <option value="mL" {% if product and product.unit == 'mL' %}selected{% endif %}>mL</option>
+                        <option value="m" {% if product and product.unit == 'm' %}selected{% endif %}>m</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="price" class="form-label">单价</label>
+                    <input type="number" id="price" name="price" class="form-control" step="0.01" min="0"
+                           value="{% if product %}{{ product.price }}{% endif %}">
+                </div>
+                
+                <div class="form-group">
+                    <label for="min_stock" class="form-label">最小库存</label>
+                    <input type="number" id="min_stock" name="min_stock" class="form-control" min="0"
+                           value="{% if product %}{{ product.min_stock }}{% endif %}">
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label for="description" class="form-label">商品描述</label>
+                <textarea id="description" name="description" class="form-control" rows="4">{% if product %}{{ product.description }}{% endif %}</textarea>
+            </div>
+            
+            <div class="btn-group">
+                <button type="submit" class="btn btn-primary">{{ action }}商品</button>
+                <a href="{{ url_for('products') }}" class="btn btn-secondary">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

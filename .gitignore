@@ -1,0 +1,9 @@
+echo "# 忽略文件">.gitignore
+echo "__pycache__/">>.gitignore
+echo "*.pyc">>.gitignore
+echo ".env">>.gitignore
+echo "*.log">>.gitignore
+echo "venv/">>.gitignore
+echo "anaconda3/">>.gitignore
+echo "*.swp">>.gitignore
+echo "*.swo">>.gitignore

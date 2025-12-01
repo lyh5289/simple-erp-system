@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+
+{% block title %}{{ action }}采购订单 - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        {{ action }}采购订单
+    </div>
+    <div class="card-body">
+        <form method="POST">
+            <div class="form-group">
+                <label for="supplier" class="form-label">供应商 *</label>
+                <input type="text" id="supplier" name="supplier" class="form-control" required>
+            </div>
+            
+            <div style="margin-bottom: 1rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                    <h4>商品明细</h4>
+                    <button type="button" onclick="addProductItem()" class="btn btn-primary">添加商品</button>
+                </div>
+                
+                <div id="productItems">
+                    <div class="dynamic-form-item">
+                        <div class="dynamic-form-header">
+                            <span>商品 1</span>
+                            <button type="button" onclick="removeFormItem(this)" class="btn btn-sm btn-danger">删除</button>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group" style="flex: 2;">
+                                <label class="form-label">商品</label>
+                                <select name="product_id" class="form-control product-select" onchange="updatePrice(this)">
+                                    <option value="">请选择商品</option>
+                                    {% for product in products %}
+                                    <option value="{{ product.id }}" data-price="{{ product.price }}" data-unit="{{ product.unit }}">{{ product.name }} ({{ product.code }})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">数量</label>
+                                <input type="number" name="quantity" class="form-control quantity-input" min="1" value="1" onchange="calculateTotal()">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">单价</label>
+                                <input type="number" name="unit_price" class="form-control price-input" step="0.01" min="0" onchange="calculateTotal()">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">小计</label>
+                                <input type="text" class="form-control total-input" readonly value="0.00">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div style="text-align: right; margin: 2rem 0;">
+                <h3>总计：¥<span id="grandTotal">0.00</span></h3>
+            </div>
+            
+            <div class="btn-group">
+                <button type="submit" class="btn btn-primary">{{ action }}订单</button>
+                <a href="{{ url_for('purchases') }}" class="btn btn-secondary">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+let itemCounter = 1;
+
+function addProductItem() {
+    itemCounter++;
+    const template = `
+        <div class="dynamic-form-item">
+            <div class="dynamic-form-header">
+                <span>商品 ${itemCounter}</span>
+                <button type="button" onclick="removeFormItem(this)" class="btn btn-sm btn-danger">删除</button>
+            </div>
+            <div class="form-row">
+                <div class="form-group" style="flex: 2;">
+                    <label class="form-label">商品</label>
+                    <select name="product_id" class="form-control product-select" onchange="updatePrice(this)">
+                        <option value="">请选择商品</option>
+                        {% for product in products %}
+                        <option value="{{ product.id }}" data-price="{{ product.price }}" data-unit="{{ product.unit }}">{{ product.name }} ({{ product.code }})</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">数量</label>
+                    <input type="number" name="quantity" class="form-control quantity-input" min="1" value="1" onchange="calculateTotal()">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">单价</label>
+                    <input type="number" name="unit_price" class="form-control price-input" step="0.01" min="0" onchange="calculateTotal()">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">小计</label>
+                    <input type="text" class="form-control total-input" readonly value="0.00">
+                </div>
+            </div>
+        </div>
+    `;
+    
+    const container = document.getElementById('productItems');
+    const div = document.createElement('div');
+    div.innerHTML = template;
+    container.appendChild(div.firstElementChild);
+}
+
+function updatePrice(select) {
+    const option = select.options[select.selectedIndex];
+    const priceInput = select.closest('.dynamic-form-item').querySelector('.price-input');
+    
+    if (option.value) {
+        priceInput.value = option.dataset.price || '0.00';
+    } else {
+        priceInput.value = '0.00';
+    }
+    
+    calculateTotal();
+}
+
+function calculateTotal() {
+    const items = document.querySelectorAll('.dynamic-form-item');
+    let grandTotal = 0;
+    
+    items.forEach(item => {
+        const quantity = parseFloat(item.querySelector('.quantity-input').value) || 0;
+        const price = parseFloat(item.querySelector('.price-input').value) || 0;
+        const total = quantity * price;
+        
+        item.querySelector('.total-input').value = total.toFixed(2);
+        grandTotal += total;
+    });
+    
+    document.getElementById('grandTotal').textContent = grandTotal.toFixed(2);
+}
+
+// 页面加载完成后添加事件监听器
+document.addEventListener('DOMContentLoaded', function() {
+    calculateTotal();
+});
+</script>
+{% endblock %}

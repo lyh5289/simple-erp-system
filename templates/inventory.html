@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block title %}库存管理 - ERP管理系统{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="card-header">
+        库存管理
+    </div>
+    <div class="card-body">
+        {% if inventory_list.items %}
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>商品编码</th>
+                        <th>商品名称</th>
+                        <th>分类</th>
+                        <th>单位</th>
+                        <th>当前库存</th>
+                        <th>最小库存</th>
+                        <th>库存状态</th>
+                        <th>存放位置</th>
+                        <th>最后更新</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for product, inventory in inventory_list.items %}
+                    <tr>
+                        <td>{{ product.code }}</td>
+                        <td>{{ product.name }}</td>
+                        <td>{{ product.category or '-' }}</td>
+                        <td>{{ product.unit }}</td>
+                        <td>
+                            <span {% if inventory.quantity <= product.min_stock %}class="low-stock"{% endif %}>
+                                {{ inventory.quantity }}
+                            </span>
+                        </td>
+                        <td>{{ product.min_stock }}</td>
+                        <td>
+                            {% if inventory.quantity <= product.min_stock %}
+                                <span class="status-badge status-pending">库存不足</span>
+                            {% elif inventory.quantity <= product.min_stock * 2 %}
+                                <span class="status-badge status-warning">库存较低</span>
+                            {% else %}
+                                <span class="status-badge status-received">库存正常</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ inventory.location or '-' }}</td>
+                        <td>{{ inventory.last_updated.strftime('%Y-%m-%d %H:%M') }}</td>
+                        <td class="btn-group">
+                            <button onclick="showUpdateModal({{ product.id }}, {{ inventory.quantity }}, '{{ inventory.location or '' }}')" class="btn btn-sm btn-primary">更新</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            
+            <!-- 分页 -->
+            {% if inventory_list.pages > 1 %}
+            <div class="pagination">
+                {% if inventory_list.has_prev %}
+                    <a href="{{ url_for('inventory', page=inventory_list.prev_num) }}">上一页</a>
+                {% endif %}
+                
+                {% for page_num in inventory_list.iter_pages() %}
+                    {% if page_num %}
+                        {% if page_num != inventory_list.page %}
+                            <a href="{{ url_for('inventory', page=page_num) }}">{{ page_num }}</a>
+                        {% else %}
+                            <a href="#" class="active">{{ page_num }}</a>
+                        {% endif %}
+                    {% else %}
+                        <span>...</span>
+                    {% endif %}
+                {% endfor %}
+                
+                {% if inventory_list.has_next %}
+                    <a href="{{ url_for('inventory', page=inventory_list.next_num) }}">下一页</a>
+                {% endif %}
+            </div>
+            {% endif %}
+        {% else %}
+            <p style="text-align: center; color: #7f8c8d;">暂无库存数据</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 更新库存的模态框 -->
+<div id="updateModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 1000;">
+    <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 2rem; border-radius: 8px; width: 90%; max-width: 400px;">
+        <h3 style="margin-bottom: 1rem;">更新库存</h3>
+        <form method="POST" id="updateForm">
+            <input type="hidden" id="productId" name="product_id">
+            
+            <div class="form-group">
+                <label for="quantity" class="form-label">库存数量</label>
+                <input type="number" id="quantity" name="quantity" class="form-control" required>
+            </div>
+            
+            <div class="form-group">
+                <label for="location" class="form-label">存放位置</label>
+                <input type="text" id="location" name="location" class="form-control">
+            </div>
+            
+            <div class="btn-group">
+                <button type="submit" class="btn btn-primary">更新</button>
+                <button type="button" onclick="hideUpdateModal()" class="btn btn-secondary">取消</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function showUpdateModal(productId, currentQuantity, currentLocation) {
+    document.getElementById('productId').value = productId;
+    document.getElementById('quantity').value = currentQuantity;
+    document.getElementById('location').value = currentLocation;
+    document.getElementById('updateModal').style.display = 'block';
+    
+    // 设置表单的action
+    document.getElementById('updateForm').action = '/inventory/update/' + productId;
+}
+
+function hideUpdateModal() {
+    document.getElementById('updateModal').style.display = 'none';
+}
+
+// 点击模态框外部关闭
+document.getElementById('updateModal').onclick = function(e) {
+    if (e.target === this) {
+        hideUpdateModal();
+    }
+}
+</script>
+{% endblock %}
